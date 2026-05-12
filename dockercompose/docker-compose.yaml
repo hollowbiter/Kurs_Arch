@@ -1,0 +1,190 @@
+services:
+  postgres:
+    image: postgres:13.3
+    container_name: postgres
+    environment:
+      POSTGRES_DB: apidemo-db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - shared-net
+    restart: unless-stopped
+
+  balance-db:
+    image: postgres:13.3
+    container_name: balance-db
+    environment:
+      POSTGRES_DB: balance-db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - balance-db-data:/var/lib/postgresql/data
+    networks:
+      - shared-net
+    restart: unless-stopped
+
+  keydb:
+    image: eqalpha/keydb:x86_64_v5.3.3
+    container_name: keydb
+    command: keydb-server /etc/keydb/redis.conf --server-threads 2
+    ports:
+      - "6379:6379"
+    volumes:
+      - keydb-data:/data
+    networks:
+      - shared-net
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+      - "15692:15692"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbitmq_prometheus true"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - shared-net
+    restart: unless-stopped
+
+  axonserver:
+    image: axoniq/axonserver
+    container_name: axonserver
+    ports:
+      - "8024:8024"
+      - "8124:8124"
+    volumes:
+      - axonserver-data:/axonserver/data
+      - axonserver-events:/axonserver/events
+    environment:
+      AXONIQ_AXONSERVER_NAME: axonserver
+      AXONIQ_AXONSERVER_HOSTNAME: axonserver
+      AXONIQ_AXONSERVER_DEVMODE_ENABLED: true
+    networks:
+      - shared-net
+    restart: unless-stopped
+
+  user-service:
+    build:
+      context: ../user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/apidemo-db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_DATA_REDIS_HOST: keydb
+      SPRING_RABBITMQ_HOST: rabbitmq
+    ports:
+      - "8080:8080"
+    networks:
+      - shared-net
+    depends_on:
+      - postgres
+      - keydb
+      - rabbitmq
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: ../notification-service
+      dockerfile: Dockerfile
+    container_name: notification-service
+    environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
+    networks:
+      - shared-net
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  balance-service:
+    build:
+      context: ../balance-service
+      dockerfile: Dockerfile
+    container_name: balance-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://balance-db:5432/balance-db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      AXON_AXONSERVER_SERVERS: axonserver:8124
+    ports:
+      - "8081:8080"
+    networks:
+      - shared-net
+    depends_on:
+      - balance-db
+      - axonserver
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.44.0
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./alert_rules.yml:/etc/prometheus/alert_rules.yml
+    networks:
+      - shared-net
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+    networks:
+      - shared-net
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.24.0
+    container_name: alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml
+    networks:
+      - shared-net
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - shared-net
+    restart: unless-stopped
+
+networks:
+  shared-net:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  balance-db-data:
+  keydb-data:
+  rabbitmq-data:
+  axonserver-data:
+  axonserver-events:
+  grafana-data:
