@@ -17,6 +17,7 @@ public class UserEventPublisher {
     }
 
     public void publishUserEvent(UserCreatedEvent event) {
+        System.out.println(">>> PUBLISHING EVENT to exchange: " + RabbitConfiguration.USER_EXCHANGE + ", event: " + event);
         rabbitTemplate.convertAndSend(RabbitConfiguration.USER_EXCHANGE, "user.created", event);
     }
 }

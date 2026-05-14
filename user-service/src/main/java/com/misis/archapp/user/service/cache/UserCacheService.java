@@ -19,6 +19,7 @@ public class UserCacheService {
      * @return Optional с UserDTO, если есть в кэше
      */
     public Optional<UserDTO> getFromCache(UUID id) {
+	System.out.println(">>> GET FROM CACHE: " + id);
         return Optional.ofNullable(cache.get(id));
     }
 
@@ -27,6 +28,7 @@ public class UserCacheService {
      * @param user пользователь для сохранения
      */
     public void saveToCache(UserDTO user) {
+	System.out.println(">>> SAVING TO CACHE: " + user.id());
         if (user != null && user.id() != null) {
             cache.put(user.id(), user);
         }
@@ -37,6 +39,7 @@ public class UserCacheService {
      * @param id идентификатор пользователя
      */
     public void removeFromCache(UUID id) {
+	System.out.println(">>> REMOVE FROM CACHE: " + id);
         cache.remove(id);
     }
 
